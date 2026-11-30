@@ -11,12 +11,15 @@ RT_SRCS := \
 	runtime/executor.cpp \
 	runtime/supervisor.cpp \
 	env_source.cpp \
-	demo/vec/program.cpp
+	demo/vec/program.cpp \
+	demo/reduce/program.cpp \
+	demo/cholesky/program.cpp \
+	demo/simple/program.cpp
 
 OBJS := $(RT_SRCS:.cpp=.o)
 DEPS := $(OBJS:.o=.d)
 
-all: rt demo/vec/vec.so
+all: rt demo/vec/vec.so demo/cholesky/chol.so demo/reduce/red.so demo/simple/simple.so
 
 rt: $(OBJS)
 	$(CXX) $(CXXFLAGS) -o $@ $(OBJS) $(LDLIBS)
@@ -25,6 +28,15 @@ rt: $(OBJS)
 	$(CXX) $(CXXFLAGS) -MMD -MP -c -o $@ $<
 
 demo/vec/vec.so: demo/vec/env.cpp env_abi.h
+	$(CXX) $(CXXFLAGS) -shared -fPIC -o $@ $<
+
+demo/reduce/red.so: demo/reduce/env.cpp env_abi.h
+	$(CXX) $(CXXFLAGS) -shared -fPIC -o $@ $<
+
+demo/cholesky/chol.so: demo/cholesky/env.cpp env_abi.h
+	$(CXX) $(CXXFLAGS) -shared -fPIC -o $@ $<
+
+demo/simple/simple.so: demo/simple/env.cpp env_abi.h
 	$(CXX) $(CXXFLAGS) -shared -fPIC -o $@ $<
 
 -include $(DEPS)

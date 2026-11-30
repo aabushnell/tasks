@@ -17,9 +17,9 @@
 
 void vec_demo (Client&, size_t n_cells, size_t cell_size,
                 size_t chain_len);
-// void red_demo (Client&, int nb, int chunk);
-// void chol_demo (Client&, int nt, int tb);
-// void dep_demo (Client&);
+void red_demo (Client&, size_t n_cells, size_t cell_size);
+void chol_demo (Client&, int NT, int TB);
+void simple_demo (Client&, double a_arg, double b_arg, double k_arg);
 // void stencil_demo (Client&);
 
 using Args = std::vector<uint64_t>&;
@@ -34,12 +34,12 @@ struct Demo {
 static const Demo demos[] = {
   { "vec", { "n_cells", "cell_size", "chain_len" }, 3,
     [](Client& c, Args a) { vec_demo(c, a[0], a[1], a[2]); }, false },
-  // { "red",  { "n_blocks", "chunk" }, 2,
-  //   [](Client& c, Args a) { red_demo(c, a[0], a[1]); }, false },
-  // { "chol", { "n_tiles", "tile_size" }, 2,
-  //   [](Client& c, Args a) { chol_demo(c, a[0], a[1]); }, true },
-  // { "dep",  {}, 0,
-  //   [](Client& c, Args)   { dep_demo(c); }, false },
+  { "red",  { "n_cells", "cell_size" }, 2,
+    [](Client& c, Args a) { red_demo(c, a[0], a[1]); }, false },
+  { "chol", { "n_tiles", "tile_size" }, 2,
+    [](Client& c, Args a) { chol_demo(c, a[0], a[1]); }, true },
+  { "simple", { "a_arg", "b_arg", "k_arg" }, 3,
+    [](Client& c, Args a) { simple_demo(c, a[0], a[1], a[2]); }, false },
 };
 
 static ArenaHeader* init_arena() {

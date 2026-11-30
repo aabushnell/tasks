@@ -1,6 +1,7 @@
+#include <cstddef>
+
 #include "api.h"
 #include "client/client.h"
-#include <cstddef>
 
 enum kernels : uint8_t { FILL, INC, COPY };
 
@@ -22,9 +23,9 @@ void vec_demo(Client& c, size_t n_cells = 8,
   // fill cells in A with seeded value:
   for (size_t i = 0; i < n_cells; i++) {
     SUBMIT(c, env,
-      /* kernel: */ FILL,
-      /*  value: */ REF(seeds[i]),
-      /*   dest: */ MUT(A[i])
+      FILL,
+      /*  val: */ REF(seeds[i]),
+      /* dest: */ MUT(A[i])
     );
   }
 
@@ -32,8 +33,8 @@ void vec_demo(Client& c, size_t n_cells = 8,
   for (size_t i = 0; i < n_cells; i++) {
     for (size_t j = 0; j < chain_len; j++) {
       SUBMIT(c, env,
-        /* kernel: */ INC,
-        /*  place: */ MUT(A[i])
+        INC,
+        /* cell: */ MUT(A[i])
       );
     }
   }
@@ -41,9 +42,9 @@ void vec_demo(Client& c, size_t n_cells = 8,
   // copy finished values from A to B:
   for (size_t i = 0; i < n_cells; i++) {
     SUBMIT(c, env,
-      /* kernel: */ COPY,
-      /*    src: */ REF(A[i]),
-      /*   dest: */ MUT(B[i])
+      COPY,
+      /*  src: */ REF(A[i]),
+      /* dest: */ MUT(B[i])
     );
   }
 }
