@@ -31,6 +31,7 @@ const EnvKernelMeta* resolve_kernel(
 
   if (entry.status != Warm) {
     const char* path = ah->envs[env_id].path;
+    char why[256] = "unknown error";
 
     entry.handle = dlopen(path, RTLD_NOW | RTLD_LOCAL);
     if (entry.handle) {
@@ -44,13 +45,19 @@ const EnvKernelMeta* resolve_kernel(
         entry.meta_table = sym_table;
         entry.status = Warm;
       } else {
+        const char* e = dlerror();
+        snprintf(why, sizeof why, "%s", e ? e : "kernel table missing/empty");
         dlclose(entry.handle);
         entry.handle = nullptr;
       }
+    } else {
+      const char* e = dlerror();
+      snprintf(why, sizeof why, "%s", e ? e : "unknown error");
     }
+
     if (!entry.handle) {
       fprintf(stderr, "exec: env %u (%s) failed to load: %s\n",
-              env_id, path, dlerror());
+              env_id, path, why);
       entry.status = Error;
       *err = 2;
       return nullptr;
