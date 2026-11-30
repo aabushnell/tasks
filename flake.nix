@@ -31,9 +31,13 @@
                 gcc
                 clang-tools
                 bear
+
+                # viz
+                graphviz
+                xdot
               ]
               ++ optionals isLinux [
-                # void
+                openblas
               ]
               ++ optionals isDarwin [
                 # void
