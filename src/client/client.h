@@ -15,8 +15,11 @@ public:
   EnvID declare_env(std::string_view ref);
 
   void submit(const TaskSpec& spec);
-  void submit(EnvID env, KernelID kernel,
+
+  void submit_dyn(EnvID env, KernelID kernel,
               std::initializer_list<Depend> deps);
+  void submit_dyn(EnvID env, KernelID kernel,
+              const std::vector<Depend>& deps);
 
   void *block_ptr(BlockID) const;
 

@@ -17,8 +17,13 @@ void Client::submit(const TaskSpec& spec) {
   node.submit(spec);
 }
 
-void Client::submit(EnvID env, KernelID kernel,
+void Client::submit_dyn(EnvID env, KernelID kernel,
                     std::initializer_list<Depend> deps) {
+  submit_dyn(env, kernel, std::vector<Depend>(deps));
+}
+
+void Client::submit_dyn(EnvID env, KernelID kernel,
+                    const std::vector<Depend>& deps) {
   if (deps.size() > INLINE_DEPS) {
     fprintf(stderr, "Client::submit: declared dependencies > inline cap (%zu)\n",
             deps.size());
@@ -29,7 +34,7 @@ void Client::submit(EnvID env, KernelID kernel,
   spec.env = env;
   spec.kernel = kernel;
   spec.n_depends = (uint16_t)deps.size();
-  memcpy(spec.dependencies, deps.begin(), deps.size() * sizeof(Depend));
+  memcpy(spec.dependencies, deps.data(), deps.size() * sizeof(Depend));
 
   node.submit(spec);
 }

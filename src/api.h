@@ -21,4 +21,4 @@ static constexpr Depend MUT(BlockID id) {
   ((T*)(c).block_ptr(id))
 
 #define SUBMIT(c, env, k, ...)                        \
-  (c).submit(env, k, { __VA_ARGS__ })
+  (c).submit_dyn(env, k, { __VA_ARGS__ })
