@@ -11,18 +11,29 @@ using KernelID  = uint32_t;
 using EnvID     = uint32_t;
 using UserID    = uint32_t;
 using ExecID    = uint32_t;
+using PoolID    = uint8_t;
 
-constexpr size_t    ARENA_SIZE      = 64ull << 20;
+enum Target : uint8_t {
+  TARGET_CPU,
+  TARGET_CUDA,
+  N_TARGETS
+};
+
+constexpr size_t    ARENA_SIZE      = 1ull << 35; /* ~32GB */
+constexpr size_t    DEV_ARENA_SIZE  = 1ull << 32; /* ~4GB */
 constexpr size_t    DISP_CAP        = 1024;
 constexpr size_t    CMPL_CAP        = 4096;
 constexpr int       MAX_EXEC        = 16;
 constexpr int       MAX_BLOCKS      = 64;
 constexpr int       MAX_ENVS        = 32;
+constexpr int       MAX_POOLS       = 2;
 constexpr size_t    ENV_PATH_LEN    = 192;
 constexpr uint16_t  INLINE_DEPS     = 24;
 
 constexpr BlockID   INVALID_BLOCK   = UINT32_MAX;
+constexpr KernelID  INVALID_KERNEL  = UINT32_MAX;
 constexpr EnvID     INVALID_ENV     = UINT32_MAX;
+constexpr ExecID    INVALID_EXEC    = UINT32_MAX;
 
 inline uint64_t now_ns() {
   return std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -38,14 +49,21 @@ struct Depend {
 };
 
 struct TaskSpec {
-  TaskID id;
-  EnvID env;
-  KernelID kernel;
-  UserID user;
-  uint64_t enqueue_ts;
-  uint16_t n_depends;
-  Depend dependencies[INLINE_DEPS];
+  TaskID    id;
+  UserID    user;
+  uint64_t  enqueue_ts;
+  bool      is_compute = true;
+
+  EnvID     env[N_TARGETS];
+  KernelID  kernel[N_TARGETS];
+
+  uint16_t  n_depends;
+  Depend    dependencies[INLINE_DEPS];
 };
+
+inline bool valid_target(const TaskSpec& t, Target trg) {
+  return t.env[trg] != INVALID_ENV;
+}
 
 // NOTE: currently unused
 enum SubmissionType : uint8_t { S_Alloc, S_Declare, S_Submit };
@@ -65,12 +83,21 @@ struct Submission {
 };
 // end-NOTE:
 
+enum TraceKind : uint32_t {
+  TRACE_KERNEL_EXEC   = 0,
+  TRACE_H2D_TRANSFER  = 1,
+  TRACE_D2H_TRANSFER  = 2,
+};
+
 struct TaskTrace {
   TaskID id;
+  TraceKind kind = TRACE_KERNEL_EXEC;
+
   uint64_t enqueue_ts;
   uint64_t pop_ts;
   uint64_t start_ts;
   uint64_t end_ts;
+
   uint32_t status;
 };
 
@@ -82,6 +109,10 @@ struct BlockDesc {
 struct EnvDesc {
   char path[ENV_PATH_LEN];
 };
+
+enum PoolResidency : uint8_t { RES_I = 0, RES_S, RES_M };
+constexpr PoolID MEM_HOST = 0;
+constexpr PoolID MEM_DEV = 1;
 
 // supervisor -> executor
 template <class T, size_t Cap> struct SPSCRing {
@@ -142,9 +173,12 @@ template <class T, size_t Cap> struct MPSCRing {
 // ArenaHeader sits at base of shared memory;
 //  block-data sits below it
 struct ArenaHeader {
+  // synchronization flags
   alignas(64) std::atomic<uint8_t> shutdown{ 0 };
 
+  // shared meta-data
   uint32_t n_exec = 0;
+  Target exec_type[MAX_EXEC];
 
   uint32_t n_blocks = 0;
   BlockDesc blocks[MAX_BLOCKS];
@@ -152,6 +186,11 @@ struct ArenaHeader {
   uint32_t n_envs = 0;
   EnvDesc envs[MAX_ENVS];
 
+  // cache coherence
+  PoolResidency resident[MAX_BLOCKS][MAX_POOLS];
+  uintptr_t dev_ptr[MAX_BLOCKS];
+
+  // communication channels
   SPSCRing<TaskSpec, DISP_CAP> dispatch_ring[MAX_EXEC];
   MPSCRing<TaskTrace, CMPL_CAP> completion_ring;
 };
