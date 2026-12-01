@@ -1,10 +1,9 @@
-#include <algorithm>
-#include <cstdint>
 #include <cstdio>
 #include <unordered_map>
 #include <vector>
 
 #include "dag.h"
+#include "common.h"
 
 namespace {
 
@@ -35,9 +34,38 @@ void LocalDAG::submit_hook(const TaskSpec& in) {
     ready_tasks.push_back(vertices.back().spec.id);
 }
 
+TaskID LocalDAG::inject_writeback(BlockID block, TaskID blocked) {
+  TaskVertex aux;
+  aux.spec = {};
+  aux.spec.is_compute = false;
+  aux.spec.n_depends = 1;
+  aux.spec.dependencies[0] = { .id = block, .mode = Ref };
+  for (int a = 0; a < N_TARGETS; a++) {
+    aux.spec.env[a]    = INVALID_ENV;
+    aux.spec.kernel[a] = INVALID_KERNEL;
+  }
+  aux.spec.id = next_task_id++;
+  aux.spec.enqueue_ts = now_ns();
+
+  link_pred(frontier[block].producer, aux);
+
+  TaskVertex& blk = vertices[blocked - 1];
+  link_pred(aux.spec.id, blk);
+
+  vertices.push_back(std::move(aux));
+  TaskID aux_id = vertices.back().spec.id;
+  if (vertices.back().n_pending == 0)
+    ready_tasks.push_back(aux_id);
+  return aux_id;
+}
+
 std::vector<TaskID> LocalDAG::completion_hook(const TaskTrace& tr) {
   std::vector<TaskID> newly_ready;
   traces.push_back(tr);
+
+  if (tr.kind != TRACE_KERNEL_EXEC)
+    return newly_ready;
+
   n_completed++;
 
   for (TaskID s_id : vertices[tr.id - 1].successors) {
@@ -127,6 +155,16 @@ void LocalDAG::dump_jsonl(std::ostream& os, const NameResolver& get_name) const 
   }
   os << "{\"type\":\"summary\",\"tasks\":" << vertices.size()
      << ",\"completed\":" << n_completed << "}\n";
+
+void LocalDAG::link_pred(TaskID pred, TaskVertex& task) {
+  if (!pred || pred == task.spec.id)
+    return;
+  auto& ps = task.predecessors;
+  if (std::find(ps.begin(), ps.end(), pred) != ps.end())
+    return;
+  ps.push_back(pred);
+  vertices[pred - 1].successors.push_back(task.spec.id);
+  task.n_pending++;
 }
 
 uint32_t LocalDAG::infer_edges(TaskVertex& task) {

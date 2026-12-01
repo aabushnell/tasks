@@ -5,6 +5,39 @@
 #include "common.h"
 #include "node.h"
 
+namespace {
+
+ExecID get_cuda_exec(const ArenaHeader* ah) {
+  for (ExecID e = 0; e < ah->n_exec; e++)
+    if (ah->exec_type[e] == TARGET_CUDA)
+      return e;
+  return INVALID_EXEC;
+}
+
+bool stage_writebacks(ArenaHeader* ah, LocalDAG& dag, TaskID id,
+                      const TaskSpec& task) {
+  ExecID gpu = get_cuda_exec(ah);
+  if (gpu == INVALID_EXEC)
+    return false;
+
+  bool staged = false;
+  for (int i = 0; i < task.n_depends; i++) {
+    BlockID b = task.dependencies[i].id;
+    if (ah->resident[b][MEM_HOST] != RES_I)
+      continue;
+
+    TaskID wb = dag.inject_writeback(b, id);
+    TaskSpec wb_spec = dag.spec(wb);
+    wb_spec.enqueue_ts = now_ns();
+    while (!ah->dispatch_ring[gpu].push(wb_spec))
+      sched_yield();
+    staged = true;
+  }
+  return staged;
+}
+
+} // namespace
+
 RTNode::RTNode(ArenaHeader *ah, std::unique_ptr<EnvSource> env_src,
                std::unique_ptr<Scheduler> sched)
   : ah(ah), reg(ah, std::move(env_src)), sched(std::move(sched)) {}
@@ -29,6 +62,11 @@ void RTNode::dispatch_ready_tasks() {
   for (auto it = ready.rbegin(); it != ready.rend(); it++) {
     TaskSpec task = dag.spec(*it);
     ExecID tgt = sched->place(task, *ah);
+
+     if (ah->exec_type[tgt] == TARGET_CPU &&
+        stage_writebacks(ah, dag, *it, task))
+      continue;
+
     task.enqueue_ts = now_ns();
 
     while (!ah->dispatch_ring[tgt].push(task))

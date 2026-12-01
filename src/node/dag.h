@@ -25,6 +25,9 @@ public:
 
   void new_block_hook(BlockID);
   void submit_hook(const TaskSpec&);
+
+  TaskID inject_writeback(BlockID block, TaskID blocked);
+
   std::vector<TaskID> completion_hook(const TaskTrace&);
 
   std::vector<TaskID> take_ready_tasks();
@@ -49,6 +52,8 @@ public:
   }
 
 private:
+  void link_pred(TaskID pred, TaskVertex& task);
+
   uint32_t infer_edges(struct TaskVertex& node);
 
   std::vector<BlockCursor>  frontier;
