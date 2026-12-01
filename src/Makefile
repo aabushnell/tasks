@@ -1,6 +1,6 @@
 CXX      ?= g++
-CXXFLAGS ?= -std=c++20 -O2 -Wall -I.
-LDLIBS   ?= -ldl
+CXXFLAGS ?= -std=c++20 -O2 -Wall -I. -I$(CUDA_HOME)/include
+LDLIBS   ?= -ldl -L$(CUDA_HOME)/lib64 -lcudart
 
 RT_SRCS := \
 	main.cpp \
@@ -8,7 +8,9 @@ RT_SRCS := \
 	node/node.cpp \
 	node/dag.cpp \
 	node/registry.cpp \
+	node/memory_coherence.cpp \
 	runtime/executor.cpp \
+  runtime/gpu_executor.cpp \
 	runtime/supervisor.cpp \
 	env_source.cpp \
 	demo/vec/program.cpp \
