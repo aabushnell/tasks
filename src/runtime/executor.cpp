@@ -6,6 +6,7 @@
 #include "executor.h"
 #include "common.h"
 #include "env_abi.h"
+#include "node/memory_coherence.h"
 
 namespace {
 
@@ -98,14 +99,21 @@ const EnvKernelMeta* resolve_kernel(
     rec.pop_ts = now_ns();
 
     uint32_t err = 0;
-    const EnvKernelMeta* kernel_desc =
-      resolve_kernel(ah, task.env, task.kernel, &err);
+    const EnvKernelMeta* kernel_desc = nullptr;
+    if (task.env[TARGET_CPU] == INVALID_ENV) {
+      err = 4;
+    } else {
+      kernel_desc = resolve_kernel(ah, task.env[TARGET_CPU],
+                                   task.kernel[TARGET_CPU], &err);
+    }
     if (kernel_desc) {
       void *views[INLINE_DEPS];
       uint64_t lengths[INLINE_DEPS];
 
       for (int i = 0; i < task.n_depends; i++) {
-        const BlockDesc& blk = ah->blocks[task.dependencies[i].id];
+        const Depend& d = task.dependencies[i];
+        acquire_block_host(ah, d.id, d.mode);
+        const BlockDesc& blk = ah->blocks[d.id];
         views[i] = (uint8_t*)ah + blk.offset;
         lengths[i] = blk.size;
       }
