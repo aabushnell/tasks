@@ -86,11 +86,21 @@ std::vector<TaskID> LocalDAG::take_ready_tasks() {
 
 void LocalDAG::dump_dot(std::ostream& os, const NameResolver& get_name) const {
   const auto done = by_id(traces);
-    auto task_name = [&](const TaskVertex& t) {
-      return get_name ? get_name(t.spec.env, t.spec.kernel)
-                  : "env" + std::to_string(t.spec.env) +
-                    " k"  + std::to_string(t.spec.kernel);
-    };
+
+  auto task_name = [&](const TaskVertex& t) {
+    std::string out;
+    for (int trg = 0; trg < N_TARGETS; trg++) {
+      if (t.spec.env[trg] == INVALID_ENV)
+        continue;
+      if (!out.empty())
+        out += " / ";
+      out += get_name
+        ? get_name(t.spec.env[trg], t.spec.kernel[trg])
+        : "env" + std::to_string(t.spec.env[trg]) +
+          " k"  + std::to_string(t.spec.kernel[trg]);
+    }
+    return out.empty() ? std::string("?") : out;
+  };
 
   os << "digraph rt_dag {\n  rankdir=LR;\n  node [fontname=monospace];\n";
   for (const TaskVertex& t : vertices) {
@@ -121,15 +131,23 @@ void LocalDAG::dump_jsonl(std::ostream& os, const NameResolver& get_name) const 
   };
 
   for (const TaskVertex& t : vertices) {
-    os << "{\"type\":\"task\",\"id\":" << t.spec.id;
-    os << ",\"env\":"    << t.spec.env;
-    os << ",\"kernel\":" << t.spec.kernel;
+    os << "{\"type\":\"" << (t.spec.is_compute ? "task" : "writeback")
+       << "\",\"id\":" << t.spec.id;
 
-    if (get_name) {
-      os << ",\"kernel_name\":\""
-         << get_name(t.spec.env, t.spec.kernel)
-         << "\"";
+    os << ",\"candidates\":[";
+    bool first = true;
+    for (int trg = 0; trg < N_TARGETS; trg++) {
+      if (t.spec.env[trg] == INVALID_ENV)
+        continue;
+      os << (first ? "" : ",") << "{\"env\":" << t.spec.env[trg]
+         << ",\"kernel\":" << t.spec.kernel[trg];
+      if (get_name)
+        os << ",\"kernel_name\":\""
+           << get_name(t.spec.env[trg], t.spec.kernel[trg]) << "\"";
+      os << "}";
+      first = false;
     }
+    os << "]";
 
     os << ",\"user\":"   << t.spec.user;
     os << ",\"preds\":["; join(os, t.predecessors);
@@ -153,8 +171,29 @@ void LocalDAG::dump_jsonl(std::ostream& os, const NameResolver& get_name) const 
     }
     os << "}\n";
   }
+
+  for (const TaskTrace& tr : traces) {
+    if (tr.kind == TRACE_KERNEL_EXEC)
+      continue;
+    os << "{\"type\":\"transfer\",\"kind\":\""
+       << (tr.kind == TRACE_H2D_TRANSFER ? "h2d" : "d2h") << "\"";
+    os << ",\"pop_ts\":"   << tr.pop_ts;
+    os << ",\"start_ts\":" << tr.start_ts;
+    os << ",\"end_ts\":"   << tr.end_ts;
+    os << ",\"status\":"   << tr.status << "}\n";
+  }
+
   os << "{\"type\":\"summary\",\"tasks\":" << vertices.size()
-     << ",\"completed\":" << n_completed << "}\n";
+     << ",\"completed\":" << n_completed
+     << ",\"transfers\":"
+     << [this] {
+          size_t n = 0;
+          for (const auto& tr : traces)
+            if (tr.kind != TRACE_KERNEL_EXEC) n++;
+          return n;
+        }()
+     << "}\n";
+}
 
 void LocalDAG::link_pred(TaskID pred, TaskVertex& task) {
   if (!pred || pred == task.spec.id)
