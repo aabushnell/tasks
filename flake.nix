@@ -18,7 +18,18 @@
       devShells = forAllSystems (
         system:
         let
-          pkgs = nixpkgs.legacyPackages.${system};
+          pkgs = import nixpkgs {
+            inherit system;
+            config.allowUnfreePredicate =
+              pkg:
+              builtins.elem (nixpkgs.lib.getName pkg) [
+                "cccl"
+                "cuda_crt"
+                "cuda_cudart"
+                "cuda_nvcc"
+                "libnvvm"
+              ];
+          };
           inherit (pkgs.lib) optionals optionalString;
           inherit (pkgs.stdenv.hostPlatform) isLinux isDarwin;
         in
@@ -37,13 +48,20 @@
                 xdot
               ]
               ++ optionals isLinux [
+                # BLAS
                 openblas
+
+                # CUDA
+                cudaPackages.cuda_nvcc
+                cudaPackages.cuda_cudart
               ]
               ++ optionals isDarwin [
                 # void
               ];
 
-            shellHook = ''
+            shellHook = optionalString isLinux ''
+              # need to link with system libcuda driver :<
+              export LD_LIBRARY_PATH=/run/opengl-driver/lib''${LD_LIBRARY_PATH:+:}$LD_LIBRARY_PATH
             '';
           };
         }
