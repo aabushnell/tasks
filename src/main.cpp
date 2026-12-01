@@ -46,7 +46,10 @@ static ArenaHeader* init_arena() {
   ArenaHeader* ah = (ArenaHeader*)mmap(
       nullptr, ARENA_SIZE, PROT_READ | PROT_WRITE,
       MAP_SHARED | MAP_ANONYMOUS, -1, 0);
-  if (ah == MAP_FAILED) { perror("mmap"); exit(EXIT_FAILURE); }
+  if (ah == MAP_FAILED) {
+    perror("mmap");
+    exit(EXIT_FAILURE);
+  }
   return new (ah) ArenaHeader();
 }
 
