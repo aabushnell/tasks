@@ -16,9 +16,9 @@ public:
 
   void submit(const TaskSpec& spec);
 
-  void submit_dyn(EnvID env, KernelID kernel,
+  void submit_dyn(EnvID env[N_TARGETS], KernelID kernel[N_TARGETS],
               std::initializer_list<Depend> deps);
-  void submit_dyn(EnvID env, KernelID kernel,
+  void submit_dyn(EnvID env[N_TARGETS], KernelID kernel[N_TARGETS],
               const std::vector<Depend>& deps);
 
   void *block_ptr(BlockID) const;
