@@ -176,8 +176,9 @@ template <class T, size_t Cap> struct MPSCRing {
 // ArenaHeader sits at base of shared memory;
 //  block-data sits below it
 struct ArenaHeader {
-  // synchronization flags
+  // synchronization primitives
   alignas(64) std::atomic<uint8_t> shutdown{ 0 };
+  std::atomic<uint8_t> exec_status[MAX_EXEC];
 
   // shared meta-data
   uint32_t n_exec = 0;
