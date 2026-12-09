@@ -19,7 +19,8 @@ std::unordered_map<TaskID, const TaskTrace*> by_id(
 } // namespace
 
 void LocalDAG::new_block_hook(BlockID) {
-  frontier.push_back({ });
+  frontier.push_back({ /* empty */ });
+  last_invalidator.push_back(0);
 }
 
 void LocalDAG::submit_hook(const TaskSpec& in) {
@@ -34,39 +35,49 @@ void LocalDAG::submit_hook(const TaskSpec& in) {
     ready_tasks.push_back(vertices.back().spec.id);
 }
 
-TaskID LocalDAG::inject_writeback(BlockID block, TaskID blocked) {
+TaskID LocalDAG::inject_writeback(BlockID block, TaskID blocked, TaskID invalidator) {
   TaskVertex aux;
   aux.spec = {};
   aux.spec.is_compute = false;
   aux.spec.n_depends = 1;
   aux.spec.dependencies[0] = { .id = block, .mode = Ref };
-  for (int a = 0; a < N_TARGETS; a++) {
-    aux.spec.env[a]    = INVALID_ENV;
-    aux.spec.kernel[a] = INVALID_KERNEL;
+  for (int trg = 0; trg < N_TARGETS; trg++) {
+    aux.spec.env[trg]    = INVALID_ENV;
+    aux.spec.kernel[trg] = INVALID_KERNEL;
   }
   aux.spec.id = next_task_id++;
   aux.spec.enqueue_ts = now_ns();
 
-  link_pred(frontier[block].producer, aux);
-
-  TaskVertex& blk = vertices[blocked - 1];
-  link_pred(aux.spec.id, blk);
+  aux.invalidator = invalidator;
 
   vertices.push_back(std::move(aux));
   TaskID aux_id = vertices.back().spec.id;
-  if (vertices.back().n_pending == 0)
-    ready_tasks.push_back(aux_id);
+
+  link_pred(aux_id, vertices[blocked - 1]);
+
   return aux_id;
+}
+
+TaskID LocalDAG::get_invalidator(BlockID block) {
+  return last_invalidator[block];
 }
 
 std::vector<TaskID> LocalDAG::completion_hook(const TaskTrace& tr) {
   std::vector<TaskID> newly_ready;
   traces.push_back(tr);
 
-  if (tr.kind != TRACE_KERNEL_EXEC)
+  if (tr.id == 0)
+    // auxiliary trace records
     return newly_ready;
 
   n_completed++;
+
+  if (tr.exec_trg == TARGET_CUDA)
+    for (int i = 0; i < vertices[tr.id - 1].spec.n_depends; i++) {
+      const Depend& d = vertices[tr.id - 1].spec.dependencies[i];
+      if (d.mode == Mut)
+        last_invalidator[d.id] = tr.id;
+    }
 
   for (TaskID s_id : vertices[tr.id - 1].successors) {
     TaskVertex& succ = vertices[s_id - 1];

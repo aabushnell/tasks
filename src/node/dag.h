@@ -1,5 +1,4 @@
 #pragma once
-
 #include <cstdint>
 #include <functional>
 #include <ostream>
@@ -21,12 +20,15 @@ public:
     std::vector<TaskID> predecessors;
     std::vector<TaskID> successors;
     uint32_t n_pending = 0;
+    TaskID invalidator = 0;
   };
 
   void new_block_hook(BlockID);
   void submit_hook(const TaskSpec&);
 
-  TaskID inject_writeback(BlockID block, TaskID blocked);
+  TaskID inject_writeback(BlockID block, TaskID blocked, TaskID invalidator);
+
+  TaskID get_invalidator(BlockID block);
 
   std::vector<TaskID> completion_hook(const TaskTrace&);
 
@@ -57,6 +59,7 @@ private:
   uint32_t infer_edges(struct TaskVertex& node);
 
   std::vector<BlockCursor>  frontier;
+  std::vector<TaskID>       last_invalidator;
   std::vector<TaskVertex>   vertices;
 
   std::vector<TaskID>       ready_tasks;
