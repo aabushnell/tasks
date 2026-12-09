@@ -26,7 +26,25 @@
                 "cccl"
                 "cuda_crt"
                 "cuda_cudart"
+                "cuda_cuobjdump"
+                "cuda_cupti"
+                "cuda_cuxxfilt"
+                "cuda_gdb"
                 "cuda_nvcc"
+                "cuda_nvdisasm"
+                "cuda_nvprune"
+                "cuda_nvrtc"
+                "cuda_nvml_dev"
+                "cuda_profiler_api"
+                "cuda_sanitizer_api"
+                "cuda-merged"
+                "libcublas"
+                "libcufft"
+                "libcurand"
+                "libcusolver"
+                "libcusparse"
+                "libnpp"
+                "libnvjitlink"
                 "libnvvm"
               ];
           };
@@ -60,6 +78,7 @@
               ];
 
             shellHook = optionalString isLinux ''
+              export CUDA_HOME=${pkgs.cudaPackages.cuda_cudart}
               # need to link with system libcuda driver :<
               export LD_LIBRARY_PATH=/run/opengl-driver/lib''${LD_LIBRARY_PATH:+:}$LD_LIBRARY_PATH
             '';
