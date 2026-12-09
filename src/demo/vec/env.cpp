@@ -8,7 +8,7 @@ namespace {
 // fill:
 //      REF[0]: (f64) val -> MUT[1]: (f64*) dst
 void k_fill(void* const* v, const uint64_t* len, uint16_t _) {
-  double  val = *(const double*)v[0];
+  const double val = *(const double*)v[0];
   double* dst = (double*)v[1];
 
   for (size_t i = 0; i < len[1] / 8; i++)
