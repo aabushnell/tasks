@@ -5,7 +5,8 @@
 namespace {
 
 // process-local
-cudaStream_t stream = nullptr;
+// NOTE: for now legacy stream (single-stream) behavior
+// cudaStream_t stream = nullptr;
 uint64_t lru_tick[MAX_BLOCKS];
 uint64_t tick = 0;
 
@@ -42,8 +43,8 @@ void h2d(ArenaHeader* ah, BlockID id) {
   uint64_t t0 = now_ns();
   cudaMemcpyAsync((void*)ah->dev_ptr[id],
                   (uint8_t*)ah + ah->blocks[id].offset,
-                  size, cudaMemcpyHostToDevice, stream);
-  cudaStreamSynchronize(stream);
+                  size, cudaMemcpyHostToDevice, cuda_stream());
+  cudaStreamSynchronize(cuda_stream());
   push_transfer_rec(ah, TRACE_H2D_TRANSFER, t0, now_ns());
 }
 
@@ -51,8 +52,10 @@ void h2d(ArenaHeader* ah, BlockID id) {
 void d2h(ArenaHeader* ah, BlockID id) {
   const uint64_t size = ah->blocks[id].size;
   uint64_t t0 = now_ns();
-  cudaMemcpy((uint8_t*)ah + ah->blocks[id].offset,
-             (void*)ah->dev_ptr[id], size, cudaMemcpyDeviceToHost);
+  cudaMemcpyAsync((uint8_t*)ah + ah->blocks[id].offset,
+                  (void*)ah->dev_ptr[id], size,
+                  cudaMemcpyDeviceToHost, cuda_stream());
+  cudaStreamSynchronize(cuda_stream());
   push_transfer_rec(ah, TRACE_D2H_TRANSFER, t0, now_ns());
 }
 
@@ -99,15 +102,11 @@ void* dev_alloc(ArenaHeader* ah, const TaskSpec& cur, uint64_t size) {
 bool cuda_dev_init(int device) {
   if (cudaSetDevice(device) != cudaSuccess)
     return false;
-
   cudaFree(0);
-  if (cudaStreamCreate(&stream) != cudaSuccess)
-    return false;
-
   return true;
 }
 
-cudaStream_t cuda_stream() { return stream; }
+cudaStream_t cuda_stream() { return NULL; }
 
 bool acquire_block_dev(ArenaHeader* ah, const TaskSpec& cur,
                  BlockID id, AccessMode mode) {
