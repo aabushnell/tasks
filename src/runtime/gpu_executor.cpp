@@ -89,6 +89,13 @@ const EnvKernelMeta* resolve_kernel(
     _exit(1);
   }
 
+  printf("[ex: %02d]: GPU Executor Initialized!\n", idx);
+  fflush(stdout);
+
+  // mark init status
+  // NOTE: TODO: proper status enums
+  ah->exec_status[idx].store(1, std::memory_order_release);
+
   auto &ring = ah->dispatch_ring[idx];
   while (true) {
     // check for shutdown order

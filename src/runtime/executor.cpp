@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cstdio>
 #include <dlfcn.h>
 #include <sched.h>
 #include <unistd.h>
@@ -77,6 +78,13 @@ const EnvKernelMeta* resolve_kernel(
   CPU_ZERO(&set);
   CPU_SET(idx % std::max(1L, sysconf(_SC_NPROCESSORS_ONLN)), &set);
   sched_setaffinity(0, sizeof(set), &set); // best effort
+
+  printf("[ex: %02d]: CPU Executor Initialized!\n", idx);
+  fflush(stdout);
+
+  // mark init status
+  // NOTE: TODO: proper status enums
+  ah->exec_status[idx].store(1, std::memory_order_release);
 
   auto &ring = ah->dispatch_ring[idx];
   while (true) {
