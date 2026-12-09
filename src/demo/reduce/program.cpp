@@ -2,6 +2,7 @@
 
 #include "api.h"
 #include "client/client.h"
+#include "common.h"
 
 enum kernels : uint8_t { INIT, PSUM, TOTAL };
 
@@ -17,28 +18,28 @@ void red_demo(Client& c, size_t n_cells = 2, size_t cell_size = 4096) {
   for (size_t i = 0; i < n_cells; i++) {
     double* x = BLOCK_PTR(c, double, init[i]);
     *x = 1.0;
-    SUBMIT(c, env,
-      INIT,
+    SUBMIT(c, { env, INVALID_ENV },
+      { INIT, INVALID_KERNEL }, {
         REF(init[i]),
         MUT(A[i])
-    );
+    });
   }
 
   // partial cell inside each chunk
   for (size_t i = 0; i < n_cells; i++) {
-    SUBMIT(c, env,
-      PSUM,
+    SUBMIT(c, { env, INVALID_ENV },
+      { PSUM, INVALID_KERNEL }, {
         REF(A[i]),
         MUT(P[i])
-    );
+    });
   }
 
   std::vector<Depend> deps;
   for (size_t i = 0; i < n_cells; i++)
     deps.push_back(REF(P[i]));
   deps.push_back(MUT(out));
-  SUBMIT(c, env,
-    TOTAL,
+  SUBMIT(c, { env, INVALID_ENV },
+    { TOTAL, INVALID_KERNEL }, {
       deps /* REF P[i], i \in [0, n_cells); MUT out */
-  );
+  });
 }

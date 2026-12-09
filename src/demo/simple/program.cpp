@@ -2,6 +2,7 @@
 
 #include "api.h"
 #include "client/client.h"
+#include "common.h"
 
 enum kernels : uint8_t { INIT, ACC, SCALE, COMBINE };
 
@@ -25,45 +26,46 @@ void simple_demo(Client& c, double a_arg, double b_arg, double k_arg) {
   ALLOC_BLOCK(c, out, 8);
 
   // initialize: a <- a_init(1.0);
-  SUBMIT(c, env,
-    INIT,
+  SUBMIT(c, { env, INVALID_ENV },
+    { INIT, INVALID_KERNEL }, {
       REF(a_init),
       MUT(a)
-  );
+  });
 
   // initialize: b <- b_init(10.0);
-  SUBMIT(c, env,
-    INIT,
+  SUBMIT(c, { env, INVALID_ENV },
+    { INIT, INVALID_KERNEL }, {
      REF(b_init),
      MUT(b)
-  );
+  });
 
   // accumulate: x <- x(1.0) + a;
-  SUBMIT(c, env,
-    ACC,
+  SUBMIT(c, { env, INVALID_ENV },
+    { ACC, INVALID_KERNEL }, {
       REF(a),
       MUT(x)
-  );
+  });
 
   // scale: a <- a * k;
-  SUBMIT(c, env,
-    SCALE,
+  SUBMIT(c, { env, INVALID_ENV },
+    { SCALE, INVALID_KERNEL }, {
       REF(k),
       MUT(a)
-  );
+  });
 
   // combine: y <- a + b;
-  SUBMIT(c, env,
-    COMBINE,
+  SUBMIT(c, { env, INVALID_ENV },
+    { COMBINE, INVALID_KERNEL }, {
       REF(a),
       REF(b),
       MUT(y)
-  );
+  });
 
   // combine: out <- x + y;
-  SUBMIT(c, env, COMBINE,
-    REF(x),
-    REF(y),
-    MUT(out)
-  );
+  SUBMIT(c, { env, INVALID_ENV },
+    { COMBINE, INVALID_KERNEL }, {
+      REF(x),
+      REF(y),
+      MUT(out)
+  });
 }
