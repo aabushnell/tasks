@@ -93,6 +93,9 @@ struct TaskTrace {
   TaskID id;
   TraceKind kind = TRACE_KERNEL_EXEC;
 
+  Target exec_trg = N_TARGETS;
+  ExecID exec = 0;
+
   uint64_t enqueue_ts;
   uint64_t pop_ts;
   uint64_t start_ts;
