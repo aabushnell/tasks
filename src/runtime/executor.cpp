@@ -100,6 +100,9 @@ const EnvKernelMeta* resolve_kernel(
     }
     TaskTrace rec{
       .id = task.id,
+      .kind = TRACE_KERNEL_EXEC,
+      .exec_trg = TARGET_CPU,
+      .exec = (ExecID)idx,
       .enqueue_ts = task.enqueue_ts,
     };
 

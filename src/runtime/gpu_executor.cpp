@@ -108,8 +108,11 @@ const EnvKernelMeta* resolve_kernel(
       sched_yield();
       continue;
     }
+    fprintf(stderr, "[ex: %02d]: pop %lu compute=%d\n", idx, task.id, (int)task.is_compute);
     TaskTrace rec{
       .id = task.id,
+      .exec_trg = TARGET_CUDA,
+      .exec = (ExecID)idx,
       .enqueue_ts = task.enqueue_ts,
     };
 
@@ -117,13 +120,17 @@ const EnvKernelMeta* resolve_kernel(
     rec.pop_ts = now_ns();
 
     if (!task.is_compute) {
-      writeback_block_dev(ah, task.dependencies[0].id);
+      rec.kind = TRACE_D2H_TRANSFER;
       rec.start_ts = now_ns();
+      writeback_block_dev(ah, task.dependencies[0].id);
+      fprintf(stderr, "[ex: %02d]: wb %lu block %u done\n", idx, task.id, task.dependencies[0].id);
       rec.end_ts = now_ns();
       rec.status = 0;
       ah->completion_ring.push(rec);
       continue;
     }
+    // otherwise kernel
+    rec.kind = TRACE_KERNEL_EXEC;
 
     uint32_t err = 0;
     const EnvKernelMeta* kernel_desc = nullptr;
