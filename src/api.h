@@ -13,12 +13,12 @@ static constexpr Depend MUT(BlockID id) {
   BlockID name = (c).alloc_block(bytes)
 
 #define ALLOC_BLOCK_ARRAY(c, name, n, bytes)          \
-    std::vector<BlockID> name((n));                   \
-    for (size_t _i = 0; _i < (size_t)(n); ++_i)       \
-        name[_i] = (c).alloc_block(bytes)
+  std::vector<BlockID> name((n));                     \
+  for (size_t _i = 0; _i < (size_t)(n); ++_i)         \
+    name[_i] = (c).alloc_block(bytes)
 
 #define BLOCK_PTR(c, T, id)                           \
   ((T*)(c).block_ptr(id))
 
-#define SUBMIT(c, env, k, ...)                        \
-  (c).submit_dyn(env, k, { __VA_ARGS__ })
+#define SUBMIT(c, ...)                                \
+  (c).submit_dyn(__VA_ARGS__)
