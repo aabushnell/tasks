@@ -6,16 +6,23 @@
   outputs = { self, nixpkgs }:
     let
       system = "x86_64-linux";
-      pkgs = nixpkgs.legacyPackages.${system};
+      pkgs = import nixpkgs {
+        inherit system;
+        # NVIDIA :<
+        config.allowUnfree = true;
+      };
 
-      mkEnv = { name, src, buildInputs ? [ ], linkFlags ? "" }:
+      cuda = pkgs.cudaPackages.cudatoolkit;
+
+      mkEnv =
+        { name, src, buildInputs ? [ ], linkFlags ? "", cxx ? "$CXX", std ? "-std=c++20"}:
         pkgs.stdenv.mkDerivation {
           inherit name buildInputs;
           version = "0.1.0";
-          src = ./.;  # NOTE: filter with lib.fileset later
+          src = ./.;
           buildPhase = ''
-            $CXX -std=c++20 -O2 -shared -fPIC -I. \
-              -Wl,--no-undefined \
+            ${cxx} ${std} -O2 -shared -Xcompiler -fPIC -I. \
+              -Xlinker --no-undefined \
               -o env.so ${src} ${linkFlags}
           '';
           installPhase = ''
@@ -27,9 +34,16 @@
       packages.${system} = {
         chol-env = mkEnv {
           name        = "chol-env";
-          src         = "demo/cholesky/env.cpp";
-          buildInputs = [ pkgs.openblas ];   # cblas + LAPACKE
-          linkFlags   = "-lopenblas";
+          src         = "demo/cholesky/env.cu";
+          std         = "-std=c++17";
+          cxx         = "${cuda}/bin/nvcc "
+                        + "-ccbin ${pkgs.cudaPackages.backendStdenv.cc}/bin/c++ "
+                        + "-gencode arch=compute_89,code=sm_89 "
+                        + "-I${pkgs.openblas.dev}/include -I${cuda}/include";
+          buildInputs = [ pkgs.openblas cuda ];
+          linkFlags   = "-L${pkgs.openblas}/lib -L${cuda}/lib "
+                        + "-lopenblas -lcudart -lcublas -lcusolver "
+                        + "-Xlinker -rpath -Xlinker ${pkgs.openblas}/lib:${cuda}/lib";
         };
       };
     };
