@@ -1,4 +1,5 @@
 #include <cstdint>
+#include <cstdio>
 #include <memory>
 #include <sched.h>
 
@@ -15,7 +16,11 @@ ExecID get_cuda_exec(const ArenaHeader* ah) {
 }
 
 bool stage_writebacks(ArenaHeader* ah, LocalDAG& dag, TaskID id,
-                      const TaskSpec& task) {
+                      const TaskSpec& task, Target trg) {
+  // NOTE: temporary patch (for CPU <-> GPU arch)
+  if (trg != TARGET_CPU)
+    return false;
+
   ExecID gpu = get_cuda_exec(ah);
   if (gpu == INVALID_EXEC)
     return false;
@@ -26,9 +31,11 @@ bool stage_writebacks(ArenaHeader* ah, LocalDAG& dag, TaskID id,
     if (ah->resident[b][MEM_HOST] != RES_I)
       continue;
 
-    TaskID wb = dag.inject_writeback(b, id);
-    TaskSpec wb_spec = dag.spec(wb);
-    wb_spec.enqueue_ts = now_ns();
+    // TODO: add dedup logic here
+
+    fprintf(stderr, "[stage]: task %lu <- wb block %u\n", id, b);
+    TaskID wb = dag.inject_writeback(b, id, dag.get_invalidator(b));
+    const TaskSpec wb_spec = dag.spec(wb);
     while (!ah->dispatch_ring[gpu].push(wb_spec))
       sched_yield();
     staged = true;
@@ -60,15 +67,14 @@ void RTNode::submit(const TaskSpec& spec) {
 void RTNode::dispatch_ready_tasks() {
   auto ready = dag.take_ready_tasks();
   for (auto it = ready.rbegin(); it != ready.rend(); it++) {
+    const TaskID id = *it;
     TaskSpec task = dag.spec(*it);
     ExecID tgt = sched->place(task, *ah);
 
-     if (ah->exec_type[tgt] == TARGET_CPU &&
-        stage_writebacks(ah, dag, *it, task))
+    if (stage_writebacks(ah, dag, id, task, ah->exec_type[tgt]))
       continue;
 
     task.enqueue_ts = now_ns();
-
     while (!ah->dispatch_ring[tgt].push(task))
       sched_yield();
   }
