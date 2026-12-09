@@ -51,6 +51,17 @@ void Supervisor::spawn_executors(size_t n) {
     gpu_executor_main(ah, gpu_e);   // [[noreturn]]
   exec_pids.push_back(pid);
 
+  // NOTE: readiness barrier
+  for (ExecID e = 0; e < (ExecID)ah->n_exec; e++) {
+    while (!ah->exec_status[e].load(std::memory_order_acquire)) {
+      pid_t r = waitpid(exec_pids[e], nullptr, WNOHANG);
+      if (r == exec_pids[e]) {
+        fprintf(stderr, "[supervisor]: executor %u died during init\n", e);
+        break;
+      }
+      sched_yield();
+    }
+  }
 }
 
 void Supervisor::run() {
