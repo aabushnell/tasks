@@ -2,8 +2,12 @@
 
 #include "api.h"
 #include "client/client.h"
+#include "common.h"
 
-enum kernels : uint8_t { POTRF, TRSM, SYRK, GEMM };
+enum kernels : uint8_t {
+  POTRF, TRSM, SYRK, GEMM,                  // cpu:    0..3
+  CU_POTRF = 4, CU_TRSM, CU_SYRK, CU_GEMM   // device: 4..7
+};
 
 // Lower-triangular: A(i,j), j <= i
 static inline BlockID& tile(std::vector<BlockID>& t, int nt, int i, int j) {
@@ -39,33 +43,33 @@ void chol_demo(Client& c, int NT = 6, int TB = 128) {
 
   // -- algorithm from thibault hdr
   for (int k = 0; k < NT; k++) {
-    SUBMIT(c, env,
-      POTRF,
+    SUBMIT(c, { env, env },
+      { POTRF, CU_POTRF }, {
         MUT(tile(A, NT, k, k))
-    );
+    });
 
     for (int m = k + 1; m < NT; m++) {
-      SUBMIT(c, env,
-        TRSM,
+      SUBMIT(c, { env, env },
+        { TRSM, CU_TRSM }, {
           REF(tile(A, NT, k, k)),
           MUT(tile(A, NT, m, k))
-      );
+      });
     }
 
     for (int n = k + 1; n < NT; n++) {
-      SUBMIT(c, env,
-        SYRK,
+      SUBMIT(c, { env, env },
+        { SYRK, CU_SYRK }, {
           REF(tile(A, NT, n, k)),
           MUT(tile(A, NT, n, n))
-      );
+      });
 
       for (int m = n + 1; m < NT; m++) {
-        SUBMIT(c, env,
-          GEMM,
+        SUBMIT(c, { env, env },
+          { GEMM, CU_GEMM }, {
             REF(tile(A, NT, m, k)),
             REF(tile(A, NT, n, k)),
             MUT(tile(A, NT, m, n))
-        );
+        });
       }
     }
   }
