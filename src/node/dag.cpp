@@ -121,14 +121,34 @@ void LocalDAG::dump_dot(std::ostream& os, const NameResolver& get_name) const {
       p += snprintf(p, 8, "b%u%c ", t.spec.dependencies[i].id,
                     t.spec.dependencies[i].mode == Mut ? 'm' : 'r');
 
-    os << "  t" << t.spec.id << " [label=\"task " << t.spec.id
-       << "\\n" << task_name(t) << "\\n"
-       << deps << "\"";
-    if (done.count(t.spec.id))
-      os << ", style=filled, fillcolor=gray85";
-    os << "];\n";
+    os << "  t" << t.spec.id << " [label=\"";
+    if (t.spec.is_compute) {
+      os << "task " << t.spec.id << "\\n" << task_name(t) << "\\n" << deps;
+    } else {
+      os << "wb " << t.spec.id << "\\nD2H\\n" << deps;
+    }
+
+    const TaskTrace* tr = nullptr;
+    if (auto it = done.find(t.spec.id); it != done.end())
+      tr = it->second;
+
+    if (t.spec.is_compute && tr) {
+      os << (tr->exec_trg == TARGET_CUDA ? "gpu ex" : "cpu ex") << tr->exec;
+      os << "\", style=filled, fillcolor="
+         << (tr->exec_trg == TARGET_CUDA ? "skyblue2" : "palegreen3") << "];\n";
+    } else if (!t.spec.is_compute && tr) {
+      os << "\", style=filled, shape=box, fillcolor=wheat];\n";
+    } else if (!t.spec.is_compute) {
+      os << "\", style=filled, shape=box, fillcolor=white];\n";
+    } else {
+      os << "\"];\n";
+    }
+
     for (TaskID s : t.successors)
       os << "  t" << t.spec.id << " -> t" << s << ";\n";
+    if (t.invalidator)
+      os << "  t" << t.invalidator << " -> t" << t.spec.id
+         << " [style=dashed, color=firebrick];\n";
   }
   os << "}\n";
 }
@@ -141,7 +161,11 @@ void LocalDAG::dump_jsonl(std::ostream& os, const NameResolver& get_name) const 
       o << (i ? "," : "") << v[i];
   };
 
+  size_t n_tasks = 0, n_wbs = 0, n_transfers = 0;
+
   for (const TaskVertex& t : vertices) {
+    (t.spec.is_compute ? n_tasks : n_wbs)++;
+
     os << "{\"type\":\"" << (t.spec.is_compute ? "task" : "writeback")
        << "\",\"id\":" << t.spec.id;
 
@@ -172,20 +196,26 @@ void LocalDAG::dump_jsonl(std::ostream& os, const NameResolver& get_name) const 
     }
     os << "]";
 
+    if (!t.spec.is_compute && t.invalidator)
+      os << ",\"invalidated_by\":" << t.invalidator;
+
     if (auto it = done.find(t.spec.id); it != done.end()) {
       const TaskTrace& tr = *it->second;
-      os << ",\"trace\":{\"enqueue_ts\":" << tr.enqueue_ts;
-      os << ",\"pop_ts\":"   << tr.pop_ts;
-      os << ",\"start_ts\":" << tr.start_ts;
-      os << ",\"end_ts\":"   << tr.end_ts;
-      os << ",\"status\":"   << tr.status << "}";
+       os << ",\"trace\":{\"exec\":" << tr.exec
+         << ",\"target\":\"" << (tr.exec_trg == TARGET_CUDA ? "cuda" : "cpu") << "\""
+         << ",\"enqueue_ts\":" << tr.enqueue_ts
+         << ",\"pop_ts\":"   << tr.pop_ts
+         << ",\"start_ts\":" << tr.start_ts
+         << ",\"end_ts\":"   << tr.end_ts
+         << ",\"status\":"   << tr.status << "}";
     }
     os << "}\n";
   }
 
   for (const TaskTrace& tr : traces) {
-    if (tr.kind == TRACE_KERNEL_EXEC)
+    if (tr.id != 0)
       continue;
+    n_transfers++;
     os << "{\"type\":\"transfer\",\"kind\":\""
        << (tr.kind == TRACE_H2D_TRANSFER ? "h2d" : "d2h") << "\"";
     os << ",\"pop_ts\":"   << tr.pop_ts;
@@ -194,16 +224,10 @@ void LocalDAG::dump_jsonl(std::ostream& os, const NameResolver& get_name) const 
     os << ",\"status\":"   << tr.status << "}\n";
   }
 
-  os << "{\"type\":\"summary\",\"tasks\":" << vertices.size()
+  os << "{\"type\":\"summary\",\"tasks\":" << n_tasks
+     << ",\"writebacks\":" << n_wbs
      << ",\"completed\":" << n_completed
-     << ",\"transfers\":"
-     << [this] {
-          size_t n = 0;
-          for (const auto& tr : traces)
-            if (tr.kind != TRACE_KERNEL_EXEC) n++;
-          return n;
-        }()
-     << "}\n";
+     << ",\"transfers\":" << n_transfers << "}\n";
 }
 
 void LocalDAG::link_pred(TaskID pred, TaskVertex& task) {
