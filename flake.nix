@@ -77,8 +77,8 @@
                 # void
               ];
 
-            CUDA_PATH = pkgs.cudaPackages.cudatoolkit;
-            CUDA_HOME = pkgs.cudaPackages.cuda_cudart;
+            CUDA_PATH = if isLinux then pkgs.cudaPackages.cudatoolkit else "";
+            CUDA_HOME = if isLinux then pkgs.cudaPackages.cuda_cudart else "";
 
             shellHook = optionalString isLinux ''
               # need to link with system libcuda driver :<
