@@ -85,6 +85,7 @@ struct Submission {
 
 enum TraceKind : uint32_t {
   TRACE_KERNEL_EXEC   = 0,
+  // auxiliary tasks
   TRACE_H2D_TRANSFER  = 1,
   TRACE_D2H_TRANSFER  = 2,
 };
@@ -93,14 +94,17 @@ struct TaskTrace {
   TaskID id;
   TraceKind kind = TRACE_KERNEL_EXEC;
 
+  // executor fingerprint
   Target exec_trg = N_TARGETS;
-  ExecID exec = 0;
+  ExecID exec_id = 0;
 
+  // timestamps
   uint64_t enqueue_ts;
   uint64_t pop_ts;
   uint64_t start_ts;
   uint64_t end_ts;
 
+  // completion stamp
   uint32_t status;
 };
 
@@ -143,8 +147,8 @@ template <class T, size_t Cap> struct SPSCRing {
   }
 
   uint64_t depth() const {
-    return head.load(std::memory_order_acquire) -
-           tail.load(std::memory_order_acquire);
+    return head.load(std::memory_order_acquire)
+           - tail.load(std::memory_order_acquire);
   }
 };
 
@@ -173,8 +177,8 @@ template <class T, size_t Cap> struct MPSCRing {
   }
 };
 
-// ArenaHeader sits at base of shared memory;
-//  block-data sits below it
+// NOTE: ArenaHeader sits at base of shared memory;
+//    block-data sits below it
 struct ArenaHeader {
   // synchronization primitives
   alignas(64) std::atomic<uint8_t> shutdown{ 0 };

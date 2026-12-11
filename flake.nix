@@ -1,5 +1,5 @@
 {
-  description = "tasks-v0 dev shell";
+  description = "tasks-repo dev shell";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -77,10 +77,29 @@
                 # void
               ];
 
+            CUDA_PATH = pkgs.cudaPackages.cudatoolkit;
+            CUDA_HOME = pkgs.cudaPackages.cuda_cudart;
+
             shellHook = optionalString isLinux ''
-              export CUDA_HOME=${pkgs.cudaPackages.cuda_cudart}
               # need to link with system libcuda driver :<
               export LD_LIBRARY_PATH=/run/opengl-driver/lib''${LD_LIBRARY_PATH:+:}$LD_LIBRARY_PATH
+
+              # the things you make me do ???
+              cat > .clangd <<EOF
+              If:
+                PathMatch: [.*\.cu, .*\.cuh]
+              CompileFlags:
+                Add:
+                  - -xcuda
+                  - --cuda-path=$CUDA_PATH
+                  - --cuda-gpu-arch=sm_86
+                Remove:
+                  - -gencode*
+                  - --generate-code*
+                  - -rdc=*
+                  - -Xcompiler*
+                  - --forward-unknown-to-host-compiler
+              EOF
             '';
           };
         }
