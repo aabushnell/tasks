@@ -7,8 +7,6 @@
 
 namespace {
 
-constexpr int TPB = 256;
-
 // ## kernels:
 
 __global__ void d_fill(const double* val, double* dst, size_t n) {
@@ -29,6 +27,9 @@ __global__ void d_copy(const double* src, double* dst, size_t n) {
     dst[i] = src[i];
 }
 
+// ## helpers:
+
+constexpr int TPB = 256;
 inline unsigned grid_for(size_t n) {
   return (unsigned)((n + TPB - 1) / TPB);
 }
