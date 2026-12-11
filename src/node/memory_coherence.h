@@ -7,10 +7,10 @@
 bool cuda_dev_init(int device);
 cudaStream_t cuda_stream();
 
-bool acquire_block_dev(ArenaHeader* ah, const TaskSpec& cur,
+bool acquire_block_h2d(ArenaHeader* ah, const TaskSpec& cur,
                  BlockID id, AccessMode mode);
 
-void writeback_block_dev(ArenaHeader* ah, BlockID id);
+void writeback_block_d2h(ArenaHeader* ah, BlockID id);
 
 inline void acquire_block_host(ArenaHeader* ah, BlockID id, AccessMode mode) {
   PoolResidency& h = ah->resident[id][MEM_HOST];

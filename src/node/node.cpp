@@ -33,7 +33,7 @@ bool stage_writebacks(ArenaHeader* ah, LocalDAG& dag, TaskID id,
 
     // TODO: add dedup logic here
 
-    fprintf(stderr, "[stage]: task %lu <- wb block %u\n", id, b);
+    fprintf(stderr, "[node]: task %lu <- wb block %u\n", id, b);
     TaskID wb = dag.inject_writeback(b, id, dag.get_invalidator(b));
     const TaskSpec wb_spec = dag.spec(wb);
     while (!ah->dispatch_ring[gpu].push(wb_spec))

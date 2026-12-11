@@ -79,7 +79,7 @@ const EnvKernelMeta* resolve_kernel(
   CPU_SET(idx % std::max(1L, sysconf(_SC_NPROCESSORS_ONLN)), &set);
   sched_setaffinity(0, sizeof(set), &set); // best effort
 
-  printf("[ex: %02d]: CPU Executor Initialized!\n", idx);
+  printf("[exec: %02d (CPU)]: Initialized!\n", idx);
   fflush(stdout);
 
   // mark init status
@@ -102,7 +102,7 @@ const EnvKernelMeta* resolve_kernel(
       .id = task.id,
       .kind = TRACE_KERNEL_EXEC,
       .exec_trg = TARGET_CPU,
-      .exec = (ExecID)idx,
+      .exec_id = (ExecID)idx,
       .enqueue_ts = task.enqueue_ts,
     };
 
@@ -114,8 +114,9 @@ const EnvKernelMeta* resolve_kernel(
     if (task.env[TARGET_CPU] == INVALID_ENV) {
       err = 4;
     } else {
-      kernel_desc = resolve_kernel(ah, task.env[TARGET_CPU],
-                                   task.kernel[TARGET_CPU], &err);
+      kernel_desc = resolve_kernel(ah,
+        task.env[TARGET_CPU],
+        task.kernel[TARGET_CPU], &err);
     }
     if (kernel_desc) {
       void *views[INLINE_DEPS];

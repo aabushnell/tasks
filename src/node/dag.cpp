@@ -133,7 +133,7 @@ void LocalDAG::dump_dot(std::ostream& os, const NameResolver& get_name) const {
       tr = it->second;
 
     if (t.spec.is_compute && tr) {
-      os << (tr->exec_trg == TARGET_CUDA ? "gpu ex" : "cpu ex") << tr->exec;
+      os << (tr->exec_trg == TARGET_CUDA ? "gpu ex" : "cpu ex") << tr->exec_id;
       os << "\", style=filled, fillcolor="
          << (tr->exec_trg == TARGET_CUDA ? "skyblue2" : "palegreen3") << "];\n";
     } else if (!t.spec.is_compute && tr) {
@@ -201,7 +201,7 @@ void LocalDAG::dump_jsonl(std::ostream& os, const NameResolver& get_name) const 
 
     if (auto it = done.find(t.spec.id); it != done.end()) {
       const TaskTrace& tr = *it->second;
-       os << ",\"trace\":{\"exec\":" << tr.exec
+       os << ",\"trace\":{\"exec\":" << tr.exec_id
          << ",\"target\":\"" << (tr.exec_trg == TARGET_CUDA ? "cuda" : "cpu") << "\""
          << ",\"enqueue_ts\":" << tr.enqueue_ts
          << ",\"pop_ts\":"   << tr.pop_ts

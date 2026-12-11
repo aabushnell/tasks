@@ -38,9 +38,11 @@ BlockID BlockTable::new_block(uint64_t size) {
 
   BlockID id = ah->n_blocks++;
   ah->blocks[id] = { next_offset, size };
+  next_offset += size;
+
+  // initialize pool residency
   ah->resident[id][MEM_HOST] = RES_M;
   ah->resident[id][MEM_DEV]  = RES_I;
-  next_offset += size;
 
   return id;
 }

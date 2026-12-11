@@ -4,7 +4,7 @@
 
 namespace {
 
-// process-local
+// process-local:
 // NOTE: for now legacy stream (single-stream) behavior
 // cudaStream_t stream = nullptr;
 uint64_t lru_tick[MAX_BLOCKS];
@@ -38,7 +38,7 @@ bool in_deps(const TaskSpec& cur, BlockID id) {
 }
 
 // host -> device; NOTE: seperate from residency tracking logic
-void h2d(ArenaHeader* ah, BlockID id) {
+void transfer_h2d(ArenaHeader* ah, BlockID id) {
   const uint64_t size = ah->blocks[id].size;
   uint64_t t0 = now_ns();
   cudaMemcpyAsync((void*)ah->dev_ptr[id],
@@ -49,7 +49,7 @@ void h2d(ArenaHeader* ah, BlockID id) {
 }
 
 // device -> host; NOTE: seperate from residency tracking logic
-void d2h(ArenaHeader* ah, BlockID id) {
+void transfer_d2h(ArenaHeader* ah, BlockID id) {
   const uint64_t size = ah->blocks[id].size;
   uint64_t t0 = now_ns();
   cudaMemcpyAsync((uint8_t*)ah + ah->blocks[id].offset,
@@ -78,7 +78,7 @@ bool evict_one(ArenaHeader* ah, const TaskSpec& cur) {
   PoolResidency& d = ah->resident[victim][MEM_DEV];
 
   if (d == RES_M) {
-    d2h(ah, victim);
+    transfer_d2h(ah, victim);
     h = RES_M;
   }
   cudaFree((void*)ah->dev_ptr[victim]);
@@ -106,14 +106,18 @@ bool cuda_dev_init(int device) {
   return true;
 }
 
-cudaStream_t cuda_stream() { return NULL; }
+cudaStream_t cuda_stream() {
+  // NOTE: default (legacy) stream
+  return NULL;
+}
 
-bool acquire_block_dev(ArenaHeader* ah, const TaskSpec& cur,
+bool acquire_block_h2d(ArenaHeader* ah, const TaskSpec& cur,
                  BlockID id, AccessMode mode) {
   PoolResidency& h = ah->resident[id][MEM_HOST];
   PoolResidency& d = ah->resident[id][MEM_DEV];
 
   if (!ah->dev_ptr[id]) {
+    // add to device cache
     void* p = dev_alloc(ah, cur, ah->blocks[id].size);
     if (!p)
       return false;
@@ -122,7 +126,7 @@ bool acquire_block_dev(ArenaHeader* ah, const TaskSpec& cur,
 
   if (mode == Ref) {
     if (d == RES_I) {
-      h2d(ah, id);
+      transfer_h2d(ah, id);
       h = RES_S;
       d = RES_S;
     }
@@ -130,7 +134,7 @@ bool acquire_block_dev(ArenaHeader* ah, const TaskSpec& cur,
     if (d != RES_M) {
       if (d == RES_I)
         // NOTE: future write-only access would skip transfer here
-        h2d(ah, id);
+        transfer_h2d(ah, id);
       d = RES_M;
       h = RES_I;
     }
@@ -140,14 +144,14 @@ bool acquire_block_dev(ArenaHeader* ah, const TaskSpec& cur,
   return true;
 }
 
-void writeback_block_dev(ArenaHeader* ah, BlockID id) {
+void writeback_block_d2h(ArenaHeader* ah, BlockID id) {
   PoolResidency& h = ah->resident[id][MEM_HOST];
   PoolResidency& d = ah->resident[id][MEM_DEV];
 
   if (d != RES_M)
     return;
 
-  d2h(ah, id);
+  transfer_d2h(ah, id);
   h = RES_M;
   d = RES_S;
 }

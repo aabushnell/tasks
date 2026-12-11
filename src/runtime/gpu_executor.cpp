@@ -89,7 +89,7 @@ const EnvKernelMeta* resolve_kernel(
     _exit(1);
   }
 
-  printf("[ex: %02d]: GPU Executor Initialized!\n", idx);
+  printf("[exec: %02d (GPU)]: Initialized!\n", idx);
   fflush(stdout);
 
   // mark init status
@@ -108,11 +108,11 @@ const EnvKernelMeta* resolve_kernel(
       sched_yield();
       continue;
     }
-    fprintf(stderr, "[ex: %02d]: pop %lu compute=%d\n", idx, task.id, (int)task.is_compute);
+    fprintf(stderr, "[exec: %02d (GPU)]: pop %lu compute=%d\n", idx, task.id, (int)task.is_compute);
     TaskTrace rec{
       .id = task.id,
       .exec_trg = TARGET_CUDA,
-      .exec = (ExecID)idx,
+      .exec_id = (ExecID)idx,
       .enqueue_ts = task.enqueue_ts,
     };
 
@@ -122,10 +122,13 @@ const EnvKernelMeta* resolve_kernel(
     if (!task.is_compute) {
       rec.kind = TRACE_D2H_TRANSFER;
       rec.start_ts = now_ns();
-      writeback_block_dev(ah, task.dependencies[0].id);
-      fprintf(stderr, "[ex: %02d]: wb %lu block %u done\n", idx, task.id, task.dependencies[0].id);
+
+      writeback_block_d2h(ah, task.dependencies[0].id);
+      fprintf(stderr, "[exec: %02d (GPU)]: wb %lu block %u done\n", idx, task.id, task.dependencies[0].id);
+
       rec.end_ts = now_ns();
       rec.status = 0;
+
       ah->completion_ring.push(rec);
       continue;
     }
@@ -147,7 +150,7 @@ const EnvKernelMeta* resolve_kernel(
       bool ok = true;
       for (int i = 0; i < task.n_depends; i++) {
         const Depend& d = task.dependencies[i];
-        if (!acquire_block_dev(ah, task, d.id, d.mode)) {
+        if (!acquire_block_h2d(ah, task, d.id, d.mode)) {
           ok = false;
           err = 5;
           break;
